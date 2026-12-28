@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>衝浪手錶 DTN 模擬器</title>
+<meta name="claude:search" content="An interactive simulator of a delay-tolerant network (DTN) voice assistant for surfers: a smartwatch in the waves, a phone on the beach and an AI agent in the cloud exchange packets while the link drops in and out. Viewers send voice commands, change sea conditions and watch packets get lost, retransmitted, deduplicated and acknowledged, compared against a real-time voice call. Ocean-blue animated scene with a packet inspector and protocol spec, like a network packet visualizer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfaf7,#06131c);--ink:light-dark(#0c2633,#e4eef2);--mute:light-dark(#53707d,#8fa9b4);
+--line:light-dark(#dfe6e8,#173342);--card:light-dark(#ffffff,#0b1f2b);
+--sea:light-dark(#0b5d7a,#063a52);--deep:light-dark(#084862,#042a3c);--sky:light-dark(#cdeaf2,#0a1a2b);
+--sand:light-dark(#ecd9b0,#6b5a3c);--buoy:#ff5b2e;--foam:#f4fbfd;--ok:#2fd28a;--warn:#ffc53d;--rsp:#7fe3ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Noto Sans TC",sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4.4vw,48px)}h2{font-size:clamp(26px,3vw,36px);margin-bottom:12px}h3{font-size:20px;margin-bottom:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 18px}header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
+.mono,code{font-family:"JetBrains Mono",monospace}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+
+/* scene band */
+.band{background:var(--sea);color:var(--foam)}
+.scene{position:relative}
+svg#sc{display:block;width:100%;height:auto;max-height:62vh}
+.hud{position:absolute;left:16px;top:12px;display:flex;flex-wrap:wrap;gap:8px;font-size:14px}
+.chip{background:rgba(4,30,44,.78);color:#fff;border-radius:999px;padding:5px 12px;display:flex;gap:6px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.controls{display:flex;flex-wrap:wrap;gap:10px;padding:14px 0 18px;align-items:center}
+button,select{font:inherit;font-size:15px;min-height:44px;border-radius:10px;border:0;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.cmd{background:var(--foam);color:#08384c;font-weight:500}
+.cmd:hover{background:#fff}
+.alert{background:var(--buoy);color:#fff;font-weight:700}
+.ghost{background:rgba(255,255,255,.12);color:#fff}
+.seg{display:flex;background:rgba(255,255,255,.1);border-radius:10px;padding:3px}
+.seg button{background:none;color:#cfe6ee;min-height:38px}
+.seg button[aria-pressed=true]{background:#fff;color:#08384c;font-weight:700}
+.lbl{font-size:13px;color:#bfe0ea;margin-right:-4px}
+label.tg{display:flex;gap:6px;align-items:center;font-size:14px;color:#cfe6ee;min-height:44px}
+label.tg input{width:20px;height:20px}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:22px 0}
+.stat{background:var(--card);padding:14px 16px}
+.stat b{display:block;font:700 34px/1.1 "Barlow Condensed",sans-serif}
+.stat span{font-size:13px;color:var(--mute)}
+.stat.hi b{color:var(--buoy)}
+.cmp{display:grid;gap:10px;margin:0 0 24px}
+.row{display:grid;grid-template-columns:9em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px}
+.bar{height:22px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;transition:width .4s}
+.row .n{font:700 22px "Barlow Condensed",sans-serif;text-align:end}
+
+/* nodes */
+.nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.node{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.node h3 small{font:400 13px "Noto Sans TC";color:var(--mute);margin-left:6px}
+.q{font-size:13px;color:var(--mute);margin:10px 0 4px}
+.bdl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;padding:4px 0}
+.bdl .id{font-family:"JetBrains Mono",monospace;width:5.2em}
+.fr{width:16px;height:16px;border-radius:4px;border:2px solid var(--mute);opacity:.5}
+.fr.s{opacity:1;border-color:var(--warn)}.fr.a{opacity:1;background:var(--ok);border-color:var(--ok)}
+.empty{font-size:13px;color:var(--mute)}
+.pill{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--line)}
+.pill.p{background:var(--buoy);color:#fff}
+
+/* log + inspector */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin:16px 0 8px}
+#log{height:300px;overflow:auto;font-size:14px;margin:0;padding:0;list-style:none}
+#log li{padding:4px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:8px}
+#log time{font-family:"JetBrains Mono",monospace;color:var(--mute);font-size:12px;padding-top:2px}
+#log .bad{color:var(--buoy)}#log .good{color:light-dark(#0f8a58,var(--ok))}
+.frame{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
+.fld{border-radius:8px;padding:6px 8px;background:var(--line);font-size:12px;line-height:1.3}
+.fld b{display:block;font:600 13px "JetBrains Mono",monospace}
+.fld.pl{background:light-dark(#d4f1fa,#0f3d50)}.fld.h{background:light-dark(#ffe1d6,#4a2418)}
+.hex{font:13px/1.7 "JetBrains Mono",monospace;color:var(--mute);word-break:break-all}
+
+/* spec */
+.spec{padding:36px 0 60px}
+.lead{font-size:18px;max-width:70ch}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:24px 0}
+.step{border-top:4px solid var(--sea);padding-top:10px}
+.step p{margin:4px 0 0;font-size:15px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;margin-top:28px}
+ul.mech{padding-left:1.2em;margin:0}ul.mech li{margin-bottom:8px}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.hud{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="wrap">
+  <h1>衝浪手錶 AI 助理：海上斷線，訊息照樣送到</h1>
+  <p>手錶在浪區錄下指令，趁有訊號的空檔分片上傳；岸上的手機和 AI Agent 處理後，把回覆壓縮成 1～2 KB 的摘要傳回來，等你坐在板上等浪時，再用震動加語音一次播報。下面可以直接送指令、調整海況，看封包怎麼遺失、重傳、去重。</p>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <div class="scene">
+      <svg id="sc" viewBox="0 0 1200 430" role="img" aria-label="海上衝浪者的手錶、沙灘上的手機與雲端 AI Agent 之間的封包傳輸動畫">
+        <rect fill="var(--sky)" x="0" y="0" width="1200" height="430"/>
+        <g id="sun"><circle cx="160" cy="70" r="34" fill="#ffd25a"/></g>
+        <path id="deep" fill="var(--deep)"/>
+        <path id="wave" fill="var(--sea)"/>
+        <path id="foam" fill="none" stroke="#f4fbfd" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+        <polygon points="740,430 840,250 1200,222 1200,430" fill="var(--sand)"/>
+        <path d="M760,410 Q800,330 846,252" stroke="#f4fbfd" stroke-width="4" fill="none" opacity=".7"/>
+        <!-- link arc -->
+        <path id="arc" fill="none" stroke-width="3" stroke-dasharray="6 8"/>
+        <path id="arc2" fill="none" stroke="#bfe0ea" stroke-width="2" stroke-dasharray="3 6" opacity=".8"/>
+        <!-- phone on towel -->
+        <g transform="translate(960,262)">
+          <rect x="-46" y="10" width="96" height="16" rx="3" fill="#ff5b2e" transform="skewX(-20)"/>
+          <rect x="-13" y="-38" width="26" height="46" rx="5" fill="#0c2633"/>
+          <rect x="-10" y="-33" width="20" height="34" rx="2" id="phscr" fill="#7fe3ff"/>
+          <text x="0" y="48" text-anchor="middle" fill="#0c2633" font-size="15" font-weight="700">岸上 iPhone（中繼）</text>
+        </g>
+        <!-- cloud agent -->
+        <g transform="translate(1065,78)" id="cloud">
+          <path d="M-60,22 a26,26 0 0 1 10,-44 a34,34 0 0 1 62,-6 a24,24 0 0 1 40,22 a20,20 0 0 1 -6,28 z" fill="#ffffff"/>
+          <text x="0" y="6" text-anchor="middle" fill="#0b5d7a" font-size="16" font-weight="700">AI Agent</text>
+          <text x="0" y="48" id="agst" text-anchor="middle" fill="var(--ink)" font-size="13">待命</text>
+        </g>
+        <!-- surfer -->
+        <g id="surfer">
+          <g id="rot">
+            <ellipse rx="36" ry="5" fill="#ffd25a" stroke="#0c2633" stroke-width="1.5"/>
+            <path id="body" fill="none" stroke="#0c2633" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle id="head" r="7" fill="#0c2633"/>
+            <circle id="ring" r="13" fill="none" stroke-width="3"/>
+            <rect id="watch" x="-4" y="-4" width="8" height="8" rx="2" fill="#ff5b2e"/>
+          </g>
+        </g>
+        <g id="bubbles"></g>
+        <g id="pk"></g>
+        <!-- speech bubble -->
+        <g id="say" opacity="0">
+          <rect id="sayb" rx="10" fill="#ffffff" stroke="#ff5b2e" stroke-width="2"/>
+          <text id="sayt" fill="#0c2633" font-size="15"></text>
+        </g>
+        <text x="1188" y="420" text-anchor="end" fill="#0c2633" font-size="12" opacity=".7">模擬資料：浪況、回覆內容皆為示範</text>
+      </svg>
+      <div class="hud" aria-live="polite">
+        <span class="chip mono" id="clk">T+00:00</span>
+        <span class="chip"><span class="dot" id="ldot"></span><span id="lnk">鏈路</span></span>
+        <span class="chip" id="st">浪區等浪</span>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="lbl">對手錶說：</span>
+      <span id="cmds" style="display:contents"></span>
+      <button class="alert" id="alertBtn">岸上推播：離岸流警報</button>
+    </div>
+    <div class="controls" style="padding-top:0">
+      <span class="lbl">海況</span>
+      <div class="seg" id="sea"></div>
+      <span class="lbl">速度</span>
+      <div class="seg" id="spd"></div>
+      <button class="ghost" id="pause">暫停</button>
+      <button class="ghost" id="reset">重新開始</button>
+      <label class="tg"><input type="checkbox" id="auto" checked> 自動送指令</label>
+      <label class="tg"><input type="checkbox" id="tts"> 播報時朗讀（TTS）</label>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+  <div class="stats" id="stats"></div>
+  <div class="cmp">
+    <div class="row"><span>DTN 非同步</span><div class="bar"><i id="bDtn" style="background:var(--sea)"></i></div><span class="n" id="nDtn">–</span></div>
+    <div class="row"><span>即時語音通話</span><div class="bar"><i id="bRt" style="background:var(--buoy)"></i></div><span class="n" id="nRt">–</span></div>
+    <div class="note">同樣的指令、同樣的斷線情況下的送達率。即時通話要連續 15 秒不斷線（說話 5 秒、等回應 4 秒、聽 6 秒）才算成功；DTN 只要送達並播報出來就算成功。</div>
+  </div>
+
+  <div class="nodes">
+    <div class="node"><h3>Apple Watch<small>海上・待送／待播</small></h3><div id="nW"></div></div>
+    <div class="node"><h3>iPhone 中繼<small>岸上・保管與去重</small></h3><div id="nP"></div></div>
+    <div class="node"><h3>AI Agent<small>雲端・理解與壓縮</small></h3><div id="nA"></div></div>
+  </div>
+
+  <div class="two">
+    <div class="node"><h3>事件紀錄</h3><ul id="log"></ul></div>
+    <div class="node"><h3>最新一個無線封包</h3>
+      <div id="insp" class="empty">還沒有封包送出。</div>
+    </div>
+  </div>
+</main>
+
+<section class="spec wrap" id="spec">
+  <h2>為什麼不用即時語音通話</h2>
+  <p class="lead">在浪區，手錶的訊號是一下有一下沒有：划水時斷斷續續，乘浪時幾乎沒有，被浪捲到水下就完全斷掉。即時通話要連續十幾秒都有訊號，DTN 只要每次有幾百毫秒的空檔就能往前推進一片，所以只要最後送得到，晚一點播報沒關係。</p>
+  <div class="steps">
+    <div class="step"><h3>1 · 錄音並存在手錶上</h3><p>按下按鈕說 3～5 秒，壓縮成幾 KB 的語音（實機版用 AAC 16 kbps），切成 512 B 的片段，放進 outbox。</p></div>
+    <div class="step"><h3>2 · 有空檔就上傳</h3><p>偵測到鏈路恢復時，最多同時送 3 片；收到 SACK 的片段才算完成，沒收到就用指數退避重送。</p></div>
+    <div class="step"><h3>3 · 岸上處理和壓縮</h3><p>手機收齊後接手保管，轉給 AI Agent 做語音辨識和查詢，回覆壓到 120 字以內（不超過 2 KB）。</p></div>
+    <div class="step"><h3>4 · 安全時才播報</h3><p>回覆先放在手錶裡，等動作感測判斷你坐在板上、處於安全空檔時，強震動一次再用 TTS 唸出來。安全警報則會馬上震動。</p></div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h3>封包格式（標頭 13 B + CRC 2 B）</h3>
+      <table class="stack">
+        <thead><tr><th>欄位</th><th>大小</th><th>說明</th></tr></thead>
+        <tbody id="fmt"></tbody>
+      </table>
+    </div>
+    <div>
+      <h3>防呆機制</h3>
+      <ul class="mech">
+        <li><b>序號去重：</b>接收端記錄 (BID, FRAG)，重複的片段直接丟棄，但還是會回 ACK，讓發送端停止重送。</li>
+        <li><b>SACK 點陣圖：</b>一個點陣圖標示整包裡已經收到哪些片段，ACK 掉了也只要補送缺的片段。</li>
+        <li><b>指數退避重傳：</b>RTO 從 3 秒開始，每次加倍，最多 16 秒；只在鏈路恢復時重送，比較省電。</li>
+        <li><b>保管轉移：</b>手機回的 ACK 收齊後，責任就轉到岸上，手錶可以刪掉錄音、釋放空間。</li>
+        <li><b>優先權旗標：</b>FLAGS 的 PRIO 位元代表安全警報，會插隊先送，手錶收到馬上震動。</li>
+        <li><b>摘要壓縮：</b>回覆固定照「結論、數字、建議」的順序寫，不寒暄，硬上限 2 KB，一片就能送完。</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note" style="margin-top:28px">POC 說明：這是協定與互動的模擬器，鏈路模型、浪況和 AI 回覆都是示範資料。同一套封包格式已經寫成 watchOS 和 iOS 實機版 App（app 資料夾），用 WatchConnectivity 傳輸，岸上由 Claude 加網路搜尋回答。</p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svgNS='http://www.w3.org/2000/svg';
+const mk=(tag,attrs)=>{const e=document.createElementNS(svgNS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const CMDS=[
+ {q:'下一組大浪多久？',a:'下一組約 4 分鐘後到，3～4 道一組，最大約 1.6 公尺，從西南偏南進來。'},
+ {q:'潮汐跟風向？',a:'目前退潮，15:40 滿潮。風轉成向岸風 12 節，30 分鐘內浪面會開始變亂。'},
+ {q:'幫我記：第三道左手浪很讚',a:'已記錄 10:42 左手浪，加一顆星，同步到衝浪日誌。'},
+ {q:'我衝了多久、幾道浪？',a:'下水 52 分鐘，乘浪 9 道，最長一道 18 秒。'},
+ {q:'跟阿凱說我 20 分後上岸',a:'已傳 LINE 給阿凱：20 分鐘後上岸。'}];
+const ALERT={q:'岸上警報',a:'安全警報：北側出現離岸流，請往南邊划回岸。'};
+const SEAS=[['calm','平穩',1],['chop','起風',.8],['storm','大浪',.55]];
+const SPEEDS=[1,2,4];
+const ST={sit:{n:'浪區等浪',q:.93,safe:1},chase:{n:'追浪划水',q:.6},ride:{n:'乘浪中',q:.18},under:{n:'被浪捲入水下',q:0},back:{n:'划回浪區',q:.55}};
+const POSE={
+ sit:{b:'M0,-3 L2,-24 M2,-20 L11,-9 M0,-3 L-9,3 L-11,12',h:[3,-31],w:[11,-9]},
+ paddle:{b:'M-20,-7 L14,-9 M10,-8 L18,4',h:[21,-11],w:[18,4]},
+ ride:{b:'M-12,-4 L-4,-18 L8,-4 M-4,-18 L0,-34 M-1,-30 L-17,-25 M-1,-30 L15,-35',h:[1,-41],w:[15,-35]}};
+const PHONE=[960,232],CLOUD=[1065,86],FRAG=512,HDR=15,SEA_Y=200;
+
+let S,seaQ=1,speed=2,running=true,lastReal=performance.now(),lastPanel=0,lastLink=0,nextAuto=0,cmdI=0;
+
+function init(){
+ S={t:0,phase:'sit',pEnd:20,pStart:0,x:250,x0:250,x1:250,bumpH:0,link:true,q:.93,
+  bid:1,wOut:[],pOut:[],pRx:{},wRx:{},flights:[],jobs:[],play:[],playing:null,
+  stats:{issued:0,delivered:0,retx:0,dup:0,lost:0,bytes:0,lat:[],rtOk:0,rtFail:0},rt:[],last:null,log:[]};
+ $('pk').textContent='';$('bubbles').textContent='';$('log').textContent='';
+ nextAuto=6;cmdI=0;
+ log('模擬開始：衝浪者在浪區等浪，手錶、手機、Agent 都上線了。');
+}
+
+/* ---------- logging ---------- */
+const fmtT=t=>{t=Math.floor(t);return 'T+'+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+function log(msg,cls=''){
+ const li=document.createElement('li');
+ li.innerHTML='<time>'+fmtT(S.t).slice(2)+'</time><span class="'+cls+'"></span>';
+ li.lastChild.textContent=msg;
+ const ul=$('log');ul.prepend(li);while(ul.children.length>80)ul.lastChild.remove();
+}
+
+/* ---------- surfer cycle ---------- */
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function nextPhase(){
+ const p=S.phase;let n,d,x1=S.x;
+ if(p==='sit'){n='chase';d=rnd(4,7);x1=300}
+ else if(p==='chase'){n='ride';d=rnd(7,13);x1=rnd(560,660)}
+ else if(p==='ride'){if(Math.random()<.4){n='under';d=rnd(4,8)}else{n='back';d=rnd(14,20);x1=250}}
+ else if(p==='under'){n='back';d=rnd(14,20);x1=250}
+ else {n='sit';d=rnd(14,30);x1=250}
+ if(n==='under')log('被浪捲進水裡，手錶完全斷線。','bad');
+ if(n==='sit')log('回到浪區坐在板上，進入安全空檔。','good');
+ S.phase=n;S.pStart=S.t;S.pEnd=S.t+d;S.x0=S.x;S.x1=x1;
+}
+function updSurfer(){
+ while(S.t>=S.pEnd)nextPhase();
+ const k=Math.min(1,(S.t-S.pStart)/(S.pEnd-S.pStart));
+ const e=k<.5?2*k*k:1-(-2*k+2)**2/2;
+ S.x=S.x0+(S.x1-S.x0)*(S.phase==='ride'?k:e);
+ const target=S.phase==='ride'?46:S.phase==='chase'?14*k:0;
+ S.bumpH+= (target-S.bumpH)*0.06;
+}
+function updLink(){
+ const q=ST[S.phase].q*seaQ;S.q=q;
+ const was=S.link;
+ S.link=Math.random()<.55?(Math.random()<q):(was?Math.random()<q+.15:Math.random()<q-.1);
+ if(q===0)S.link=false;
+ if(was!==S.link&&S.phase!=='under')log(S.link?'鏈路恢復':'鏈路中斷',S.link?'good':'bad');
+ for(const r of S.rt){if(!r.done&&!S.link){r.done=1;S.stats.rtFail++}}
+}
+
+/* ---------- endpoints & frames ---------- */
+function crc16(str){let c=0xffff;for(const ch of str){c^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)c=c&0x8000?((c<<1)^0x1021)&0xffff:(c<<1)&0xffff}return c}
+const hx=(n,w)=>n.toString(16).toUpperCase().padStart(w,'0');
+function newBundle(kind,item,dir){
+ const id=S.bid++;
+ let bytes=kind==='cmd'?Math.round(rnd(2200,3600)):new TextEncoder().encode(item.a).length;
+ const tot=Math.max(1,Math.ceil(bytes/FRAG));
+ return {id,kind,item,dir,bytes,tot,acked:new Array(tot).fill(false),sent:new Array(tot).fill(-1),rto:new Array(tot).fill(3),
+   created:S.t,prio:kind==='alert',origin:item.origin??S.t};
+}
+function issue(item){
+ const b=newBundle('cmd',{...item,origin:S.t},'up');
+ S.wOut.push(b);S.stats.issued++;
+ S.rt.push({t0:S.t,done:0});
+ log('手錶錄下指令「'+item.q+'」，'+(b.bytes/1024).toFixed(1)+' KB，切成 '+b.tot+' 片，先存在本機。');
+}
+function pushAlert(){
+ const b=newBundle('alert',{...ALERT,origin:S.t},'down');
+ S.pOut.unshift(b);S.stats.issued++;
+ S.rt.push({t0:S.t,done:0});
+ log('岸上 Agent 發出安全警報（PRIO），排到手機 outbox 最前面。','bad');
+}
+const inflight=side=>S.flights.filter(f=>f.from===side&&f.kind!=='ack'&&!f.dead).length;
+function trySend(side){
+ const out=side==='w'?S.wOut:S.pOut;
+ if(!S.link||inflight(side)>=3)return;
+ const key=side+'Next';if((S[key]||0)>S.t)return;
+ for(const b of out)for(let i=0;i<b.tot;i++){
+  if(b.acked[i])continue;
+  if(b.sent[i]>=0&&S.t-b.sent[i]<b.rto[i])continue;
+  if(S.flights.some(f=>f.b===b&&f.i===i&&!f.dead))continue;
+  const re=b.sent[i]>=0;
+  if(re){S.stats.retx++;b.rto[i]=Math.min(16,b.rto[i]*2);log('重送 #'+hx(b.id,4)+' 片段 '+(i+1)+'/'+b.tot+'（RTO '+b.rto[i]+' 秒）')}
+  b.sent[i]=S.t;
+  const len=Math.min(FRAG,b.bytes-i*FRAG);
+  S.stats.bytes+=len+HDR;
+  inspect(b,i,len);
+  fly(side,side==='w'?'p':'w',b.kind,{b,i,len,lossy:true});
+  S[key]=S.t+.35;return;
+ }
+}
+function inspect(b,i,len){
+ const type={cmd:1,rsp:2,alert:4}[b.kind];
+ const flags=(b.prio?0x80:0)|0x40|(b.sent[i]!==S.t?0:0);
+ const ts=(Math.floor(S.t)+93312000)>>>0;
+ const f=[['VER',1,'01'],['TYPE',1,hx(type,2)],['BID',2,hx(b.id,4)],['IDX',1,hx(i,2)],['TOT',1,hx(b.tot,2)],['FLAGS',1,hx(flags,2)],['TS',4,hx(ts,8)],['LEN',2,hx(len,4)]];
+ const crc=hx(crc16(f.map(x=>x[2]).join('')+len),4);
+ S.last={b,i,len,f,crc,dir:b.dir};
+}
+function renderInsp(){
+ const L=S.last;if(!L)return;
+ const tn={cmd:'CMD 0x01 語音指令',rsp:'RSP 0x02 摘要回覆',alert:'ALRT 0x04 安全警報'}[L.b.kind];
+ $('insp').className='';
+ $('insp').innerHTML='<div class="note">'+esc(L.dir==='up'?'手錶 → 手機':'手機 → 手錶')+' · '+esc(tn)+' · 第 '+(L.i+1)+'/'+L.b.tot+' 片 · '+(L.len+HDR)+' B</div>'+
+  '<div class="frame">'+L.f.map(x=>'<div class="fld h"><b>'+esc(x[2])+'</b>'+esc(x[0])+' · '+x[1]+'B</div>').join('')+
+  '<div class="fld pl" style="flex:1 1 140px"><b>'+(L.b.kind==='cmd'?'Opus 音訊':'UTF-8 文字')+'</b>PAYLOAD · '+L.len+'B</div>'+
+  '<div class="fld h"><b>'+L.crc+'</b>CRC16 · 2B</div></div>'+
+  (L.b.kind!=='cmd'?'<div class="hex">內容：'+esc(L.b.item.a)+'</div>':'<div class="hex">指令：「'+esc(L.b.item.q)+'」</div>');
+}
+function fly(from,to,kind,o={}){
+ const g=mk('g',{});
+ if(kind==='ack')g.append(mk('rect',{x:-5,y:-5,width:10,height:10,rx:2,fill:'#ffc53d',transform:'rotate(45)'}));
+ else g.append(mk('rect',{x:-9,y:-7,width:18,height:14,rx:3,fill:kind==='cmd'?'#ff5b2e':kind==='alert'?'#ff2e63':'#7fe3ff',stroke:'#fff','stroke-width':1.5}));
+ $('pk').append(g);
+ const shore=from==='c'||to==='c';
+ S.flights.push({from,to,kind,t0:S.t,dur:shore?1.4:(kind==='ack'?.6:.8),g,checked:shore||!o.lossy&&kind!=='ack',...o});
+}
+const posOf=n=>n==='p'?PHONE:n==='c'?CLOUD:watchPos();
+function watchPos(){
+ const pose=POSE[poseName()];const [wx,wy]=pose.w;const a=angle()*Math.PI/180;
+ const sy=surfY();
+ return [S.x+wx*Math.cos(a)-wy*Math.sin(a),sy+wx*Math.sin(a)+wy*Math.cos(a)];
+}
+function bez(a,b,k,lift){const cx=(a[0]+b[0])/2,cy=Math.min(a[1],b[1])-lift;const u=1-k;return [u*u*a[0]+2*u*k*cx+k*k*b[0],u*u*a[1]+2*u*k*cy+k*k*b[1]]}
+
+function updFlights(){
+ for(const f of S.flights){
+  if(f.dead)continue;
+  const k=(S.t-f.t0)/f.dur;
+  if(f.fall!=null){
+   const fk=(S.t-f.fall)/.8;
+   if(fk>=1){f.dead=1;f.g.remove();continue}
+   f.g.setAttribute('transform','translate('+f.fx+','+(f.fy+fk*60)+')');f.g.setAttribute('opacity',1-fk);continue;
+  }
+  if(!f.checked&&k>=.5){
+   f.checked=true;
+   const loss=(1-S.q)*.35;
+   if(!S.link||Math.random()<loss){
+    const p=bez(posOf(f.from),posOf(f.to),.5,110);
+    f.fall=S.t;f.fx=p[0];f.fy=p[1];S.stats.lost++;
+    splash(p[0]);
+    if(f.kind!=='ack')log('片段 #'+hx(f.b.id,4)+'-'+(f.i+1)+' 掉進海裡（鏈路不穩）','bad');
+    else log('ACK 遺失，發送端之後會重送','bad');
+    continue;
+   }
+  }
+  if(k>=1){f.dead=1;f.g.remove();arrive(f);continue}
+  const p=bez(posOf(f.from),posOf(f.to),k,f.from==='c'||f.to==='c'?40:110);
+  f.g.setAttribute('transform','translate('+p[0].toFixed(1)+','+p[1].toFixed(1)+')');
+ }
+ S.flights=S.flights.filter(f=>!f.dead);
+}
+function splash(x){
+ if(reduce)return;
+ const c=mk('circle',{cx:x,cy:SEA_Y+6,r:4,fill:'none',stroke:'#f4fbfd','stroke-width':2});
+ $('bubbles').append(c);const t0=performance.now();
+ const step=n=>{const k=(n-t0)/700;if(k>=1){c.remove();return}c.setAttribute('r',4+k*22);c.setAttribute('opacity',1-k);requestAnimationFrame(step)};
+ requestAnimationFrame(step);
+}
+function arrive(f){
+ if(f.kind==='ack'){
+  const b=f.b;let n=0;f.map.forEach((v,i)=>{if(v&&!b.acked[i]){b.acked[i]=true;n++}});
+  if(b.acked.every(Boolean)){
+   const out=f.to==='w'?S.wOut:S.pOut;const ix=out.indexOf(b);
+   if(ix>=0){out.splice(ix,1);log((f.to==='w'?'手錶':'手機')+'收到完整 SACK，#'+hx(b.id,4)+' 保管責任轉移，清出空間。','good')}
+  }
+  return;
+ }
+ if(f.to==='c'){S.jobs.push({b:f.b,done:S.t+rnd(2,3.5)});log('Agent 收到 #'+hx(f.b.id,4)+'，正在做語音辨識和查詢…');return}
+ if(f.from==='c'){
+  const r=newBundle('rsp',f.b.item,'down');S.pOut.push(r);
+  log('Agent 回覆已壓縮成 '+r.bytes+' B（'+f.b.item.a.length+' 字），放進手機 outbox。');return;
+ }
+ const rx=f.to==='p'?S.pRx:S.wRx;const b=f.b;
+ const set=rx[b.id]??=new Array(b.tot).fill(false);
+ if(set[f.i]){S.stats.dup++;log('收到重複片段 #'+hx(b.id,4)+'-'+(f.i+1)+'，依序號去重丟棄。')}
+ set[f.i]=true;
+ if(S.link)fly(f.to,f.from,'ack',{b,map:set.slice(),lossy:true});
+ if(set.every(Boolean)&&!set.done){
+  set.done=1;
+  if(f.to==='p'){log('手機收齊 #'+hx(b.id,4)+'（'+b.tot+' 片），轉送 Agent。','good');fly('p','c','cmd',{b})}
+  else{
+   S.play.push(b);
+   if(b.prio){log('手錶收到安全警報，立刻強震動！','bad');buzz(3)}
+   else log('手錶收到回覆 #'+hx(b.id,4)+'，等安全空檔再播報。','good');
+  }
+ }
+}
+function updJobs(){
+ for(const j of S.jobs)if(!j.sent&&S.t>=j.done){j.sent=1;fly('c','p','rsp',{b:j.b})}
+ S.jobs=S.jobs.filter(j=>!j.sent);
+ $('agst').textContent=S.jobs.length?'思考中…（'+S.jobs.length+'）':'待命';
+}
+let buzzUntil=0;
+function buzz(n){buzzUntil=performance.now()+n*450}
+function updPlay(){
+ if(S.playing){if(S.t>=S.playing.end){S.playing=null;$('say').setAttribute('opacity',0)}return}
+ if(!S.play.length||!ST[S.phase].safe)return;
+ const b=S.play.shift();
+ S.playing={b,end:S.t+6};S.stats.delivered++;
+ const lat=S.t-b.origin;S.stats.lat.push(lat);
+ for(const r of S.rt)if(!r.done&&r.t0===b.origin){}
+ log('安全空檔播報（延遲 '+lat.toFixed(0)+' 秒）：'+b.item.a,'good');
+ buzz(2);showSay(b.item.a);
+ if($('tts').checked&&'speechSynthesis' in window){
+  try{const u=new SpeechSynthesisUtterance(b.item.a);u.lang='zh-TW';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}
+ }
+}
+function showSay(txt){
+ const t=$('sayt');t.textContent='';
+ const lines=txt.match(/.{1,17}/g)||[];
+ lines.forEach((l,i)=>{const s=mk('tspan',{x:0,dy:i?20:0});s.textContent=l;t.append(s)});
+ $('say').setAttribute('opacity',1);S.sayLines=lines.length;
+}
+function updRt(){
+ for(const r of S.rt)if(!r.done&&S.t>=r.t0+15){r.done=1;S.stats.rtOk++}
+}
+
+/* ---------- render ---------- */
+const poseName=()=>S.phase==='sit'?'sit':S.phase==='ride'?'ride':'paddle';
+const angle=()=>S.phase==='ride'?-14:S.phase==='chase'?-4:0;
+function waveY(x,t){return SEA_Y+5*Math.sin(x/58+t*1.6)+3*Math.sin(x/23-t*2.3)-S.bumpH*Math.exp(-(((x-S.x-18)/80)**2))}
+const surfY=()=>waveY(S.x,S.t)-(S.phase==='under'?-40:0);
+function render(){
+ const t=S.t;let d='M0,430 L0,'+waveY(0,t).toFixed(1),fo='';
+ for(let x=0;x<=900;x+=15){const y=waveY(x,t).toFixed(1);d+=' L'+x+','+y;fo+=(x?' L':'M')+x+','+y}
+ d+=' L900,430 Z';
+ $('wave').setAttribute('d',d);$('foam').setAttribute('d',fo);
+ $('deep').setAttribute('d','M0,430 L0,300 Q300,'+(290+6*Math.sin(t))+' 900,310 L900,430Z');
+ const pn=poseName(),pose=POSE[pn],sur=$('surfer');
+ if(S.phase==='under'){sur.setAttribute('opacity',.25);if(!reduce&&Math.random()<.15)bubble()}
+ else sur.setAttribute('opacity',1);
+ let bob=S.phase==='sit'?Math.sin(t*2)*1.5:0;
+ if(performance.now()<buzzUntil&&!reduce)bob+=Math.sin(performance.now()/18)*2.5;
+ sur.setAttribute('transform','translate('+S.x.toFixed(1)+','+(surfY()+bob).toFixed(1)+')');
+ $('rot').setAttribute('transform','rotate('+angle()+')');
+ $('body').setAttribute('d',pose.b);
+ $('head').setAttribute('cx',pose.h[0]);$('head').setAttribute('cy',pose.h[1]);
+ const c=S.link?'#2fd28a':'#ff5b2e';
+ for(const id of['watch','ring']){$(id).setAttribute(id==='ring'?'cx':'x',pose.w[0]-(id==='ring'?0:4));$(id).setAttribute(id==='ring'?'cy':'y',pose.w[1]-(id==='ring'?0:4))}
+ $('ring').setAttribute('stroke',c);$('ring').setAttribute('opacity',performance.now()<buzzUntil?1:.6+.4*Math.sin(t*4));
+ const w=watchPos(),cp=[(w[0]+PHONE[0])/2,Math.min(w[1],PHONE[1])-110];
+ $('arc').setAttribute('d','M'+w[0].toFixed(1)+','+w[1].toFixed(1)+' Q'+cp[0]+','+cp[1]+' '+PHONE[0]+','+PHONE[1]);
+ $('arc').setAttribute('stroke',c);$('arc').setAttribute('opacity',S.link?.9:.25);
+ const cc=[(PHONE[0]+CLOUD[0])/2,Math.min(PHONE[1],CLOUD[1])-40];
+ $('arc2').setAttribute('d','M'+PHONE.join(',')+' Q'+cc.join(',')+' '+CLOUD.join(','));
+ $('phscr').setAttribute('fill',S.pOut.length?'#ffc53d':'#7fe3ff');
+ // speech bubble
+ if(S.playing){
+  const bx=Math.min(S.x-30,560),by=surfY()-70-(S.sayLines-1)*20;
+  $('sayt').setAttribute('transform','translate('+(bx+14)+','+(by+22)+')');
+  const sb=$('sayb');sb.setAttribute('x',bx);sb.setAttribute('y',by);sb.setAttribute('width',290);sb.setAttribute('height',20*S.sayLines+16);
+ }
+ $('clk').textContent=fmtT(t);
+ $('st').textContent=ST[S.phase].n+(ST[S.phase].safe?' · 安全空檔':'');
+ $('lnk').textContent=(S.link?'鏈路通 ':'鏈路斷 ')+Math.round(S.q*100)+'%';
+ $('ldot').style.background=S.link?'var(--ok)':'var(--buoy)';
+}
+function bubble(){
+ const c=mk('circle',{cx:S.x+rnd(-15,15),cy:surfY(),r:rnd(2,4),fill:'#f4fbfd',opacity:.8});
+ $('bubbles').append(c);const t0=performance.now(),y0=+c.getAttribute('cy');
+ const step=n=>{const k=(n-t0)/900;if(k>=1){c.remove();return}c.setAttribute('cy',y0-k*36);c.setAttribute('opacity',.8*(1-k));requestAnimationFrame(step)};
+ requestAnimationFrame(step);
+}
+function bdlRow(b,rxMap){
+ const frs=b.acked.map((a,i)=>'<span class="fr '+(a?'a':b.sent[i]>=0?'s':'')+'"></span>').join('');
+ const tag=b.kind==='cmd'?'<span class="pill">指令</span>':b.kind==='alert'?'<span class="pill p">警報</span>':'<span class="pill">回覆</span>';
+ return '<div class="bdl"><span class="id">#'+hx(b.id,4)+'</span>'+tag+frs+'</div>';
+}
+function panels(){
+ const st=S.stats;
+ const lat=st.lat.length?st.lat.reduce((a,b)=>a+b,0)/st.lat.length:0;
+ const rtN=st.rtOk+st.rtFail;
+ const items=[['已播報 / 送出',st.delivered+' / '+st.issued,1],['平均端到端延遲',st.lat.length?lat.toFixed(0)+' 秒':'–'],['重傳片段',st.retx],['重複片段已丟棄',st.dup],['空中遺失',st.lost],['空中總流量',(st.bytes/1024).toFixed(1)+' KB']];
+ $('stats').innerHTML=items.map(([l,v,h])=>'<div class="stat'+(h?' hi':'')+'"><b>'+v+'</b><span>'+l+'</span></div>').join('');
+ const dRate=st.issued?st.delivered/st.issued:0;
+ const done=S.rt.filter(r=>r.done).length;
+ $('bDtn').style.width=(dRate*100)+'%';$('nDtn').textContent=st.issued?Math.round(dRate*100)+'%':'–';
+ const rRate=rtN?st.rtOk/rtN:0;
+ $('bRt').style.width=(rRate*100)+'%';$('nRt').textContent=rtN?Math.round(rRate*100)+'%':'–';
+ const none='<div class="empty">空</div>';
+ const waiting=S.play.map(b=>'<div class="bdl"><span class="id">#'+hx(b.id,4)+'</span>'+(b.prio?'<span class="pill p">警報</span>':'<span class="pill">回覆</span>')+'<span>'+esc(b.item.a.slice(0,14))+'…</span></div>').join('');
+ $('nW').innerHTML='<div class="q">Outbox（等上傳）</div>'+(S.wOut.map(b=>bdlRow(b)).join('')||none)+
+  '<div class="q">待播報（等安全空檔）</div>'+(waiting||none)+
+  '<div class="q">狀態</div><div class="bdl">'+esc(ST[S.phase].n)+(ST[S.phase].safe?' · 可以播報':' · 不播報')+'</div>';
+ const rxs=Object.entries(S.pRx).slice(-5).reverse().map(([id,s])=>'<div class="bdl"><span class="id">#'+hx(+id,4)+'</span>'+s.map(v=>'<span class="fr '+(v?'a':'')+'"></span>').join('')+(s.done?'<span class="pill">收齊</span>':'')+'</div>').join('');
+ $('nP').innerHTML='<div class="q">已收片段（序號去重）</div>'+(rxs||none)+'<div class="q">Outbox（等下傳）</div>'+(S.pOut.map(b=>bdlRow(b)).join('')||none);
+ $('nA').innerHTML='<div class="q">處理中</div>'+(S.jobs.map(j=>'<div class="bdl"><span class="id">#'+hx(j.b.id,4)+'</span>'+esc(j.b.item.q)+'</div>').join('')||none)+
+  '<div class="q">壓縮規則</div><div class="bdl">結論 → 數字 → 建議，120 字以內，2 KB 以下</div>'+
+  '<div class="q">頻寬比較</div><div class="bdl">即時通話 15 秒約 60 KB；DTN 往返約 3–5 KB</div>';
+ renderInsp();
+}
+
+/* ---------- loop ---------- */
+function loop(now){
+ const real=Math.min(.1,(now-lastReal)/1000);lastReal=now;
+ if(running){
+  const steps=speed;const dt=real;
+  for(let s=0;s<steps;s++){
+   S.t+=dt;
+   updSurfer();
+   if(S.t-lastLink>=.5){lastLink=S.t;updLink()}
+   if($('auto').checked&&S.t>=nextAuto){issue(CMDS[cmdI++%CMDS.length]);nextAuto=S.t+rnd(18,30)}
+   trySend('w');trySend('p');
+   updFlights();updJobs();updPlay();updRt();
+  }
+  render();
+  if(now-lastPanel>250){lastPanel=now;panels()}
+ }
+ requestAnimationFrame(loop);
+}
+
+/* ---------- controls ---------- */
+$('cmds').innerHTML=CMDS.map((c,i)=>'<button class="cmd" data-i="'+i+'">'+esc(c.q)+'</button>').join('');
+$('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(b)issue(CMDS[+b.dataset.i])});
+$('alertBtn').addEventListener('click',pushAlert);
+function seg(id,opts,cur,set){
+ const el=$(id);
+ el.innerHTML=opts.map(([v,l])=>'<button data-v="'+v+'" aria-pressed="'+(v===cur)+'">'+esc(l)+'</button>').join('');
+ el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));set(b.dataset.v)});
+}
+seg('sea',SEAS.map(s=>[s[0],s[1]]),'calm',v=>{seaQ=SEAS.find(s=>s[0]===v)[2];log('海況切換為「'+SEAS.find(s=>s[0]===v)[1]+'」')});
+seg('spd',SPEEDS.map(s=>[String(s),s+'×']),'2',v=>{speed=+v});
+$('pause').addEventListener('click',()=>{running=!running;$('pause').textContent=running?'暫停':'繼續';lastReal=performance.now()});
+$('reset').addEventListener('click',()=>{init();lastLink=0;panels()});
+
+$('fmt').innerHTML=[
+ ['VER','1 B','協定版本 0x01'],['TYPE','1 B','0x01 CMD 語音指令 · 0x02 RSP 摘要回覆 · 0x03 ACK · 0x04 ALRT 安全警報'],
+ ['BID','2 B','Bundle 序號，循環遞增，用來去重'],['IDX / TOT','1 B + 1 B','片段索引與總片數（最多 255 片，每片 512 B）'],
+ ['FLAGS','1 B','bit7 PRIO 優先權 · bit6 ACKREQ 需要確認'],['TS','4 B','原始指令的錄製時間（秒，從 2024-01-01 起算），回覆沿用，用來算端到端延遲'],
+ ['LEN','2 B','Payload 長度'],['PAYLOAD','≤ 512 B','Opus 音訊或 UTF-8 文字摘要'],['CRC16','2 B','CRC-16/CCITT，校驗失敗就當作遺失'],
+ ['ACK 封包','16 B 起','TYPE=0x03，PAYLOAD 是 SACK 點陣圖（每片 1 bit）']].map(r=>'<tr>'+r.map((c,i)=>'<td'+(i===0?' class="mono"':'')+'>'+esc(c)+'</td>').join('')+'</tr>').join('');
+
+init();panels();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
