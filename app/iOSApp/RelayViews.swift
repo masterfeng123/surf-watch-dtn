@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct SurfRelayApp: App {
@@ -50,6 +51,7 @@ struct RelayHome: View {
                             Text(it.question).font(.headline)
                                 .foregroundStyle(it.alert ? Color.orange : Color.primary)
                             if !it.answer.isEmpty { Text(it.answer) }
+                            if it.waitingWeb { webButtons(it.id) }
                             Text(it.at.formatted(date: .omitted, time: .standard) + " · " + it.status)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -67,12 +69,27 @@ struct RelayHome: View {
                 } header: {
                     Text("AI 設定")
                 } footer: {
-                    Text(hasKey ? "已設定金鑰：使用 Claude + 網路搜尋回答即時浪況。"
-                                : "未設定金鑰：使用離線示範模式。")
+                    Text(hasKey ? "已設定金鑰：自動用 Claude API + 網路搜尋回答。"
+                                : "未設定金鑰（不需要）：用網頁版 Claude。每個問題按「複製並開啟 Claude」，在 Claude 回答後複製答案，回來按「貼上回覆」。")
                 }
             }
             .navigationTitle("衝浪中繼站")
         }
+    }
+
+    @ViewBuilder private func webButtons(_ id: UUID) -> some View {
+        HStack {
+            Button("① 複製並開啟 Claude") {
+                UIPasteboard.general.string = m.webPrompt(for: id)
+                if let u = URL(string: "https://claude.ai/new") { UIApplication.shared.open(u) }
+            }
+            .buttonStyle(.borderedProminent)
+            Button("② 貼上回覆") {
+                if let t = UIPasteboard.general.string { m.submitWebAnswer(id, t) }
+            }
+            .buttonStyle(.bordered)
+        }
+        .font(.callout)
     }
 
     private func stat(_ label: String, _ v: Int) -> some View {

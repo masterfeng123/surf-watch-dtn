@@ -3,6 +3,7 @@ import Security
 
 /// 岸上 AI Agent：有 API 金鑰就用 Claude（附網路搜尋查即時浪況），沒有就用離線示範模式。
 enum Agent {
+    static var hasKey: Bool { !(Keychain.read(Keychain.apiKey) ?? "").isEmpty }
     static func answer(_ question: String, spot: String) async -> String {
         guard let key = Keychain.read(Keychain.apiKey), !key.isEmpty else {
             return LocalAgent.answer(question)

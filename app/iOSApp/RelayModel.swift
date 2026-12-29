@@ -9,6 +9,8 @@ struct RelayItem: Identifiable, Codable {
     var at = Date()
     var alert = false
     var rspBid: UInt16? = nil
+    var origin: UInt32? = nil
+    var waitingWeb = false   // 等使用者從網頁版 Claude 貼回答案
 }
 
 @MainActor
@@ -51,6 +53,14 @@ final class RelayModel: ObservableObject {
                 $0.question = q.isEmpty ? "（聽不清楚）" : q
                 $0.status = "AI 思考中…"
             }
+            if !Agent.hasKey {
+                update(id) {
+                    $0.origin = d.origin
+                    $0.waitingWeb = true
+                    $0.status = "等你問網頁版 Claude，再把回覆貼回來"
+                }
+                return
+            }
             let raw = await Agent.answer(q.isEmpty ? "（語音聽不清楚，請衝浪者再說一次）" : q, spot: spot)
             let packed = Compressor.pack(raw)
             let bid = dtn.enqueue(.rsp, data: Data(packed.utf8), origin: d.origin, note: q)
@@ -60,6 +70,28 @@ final class RelayModel: ObservableObject {
                 $0.status = "回覆 \(packed.utf8.count) B 已排入 outbox，等手錶連上"
             }
         }
+    }
+
+    /// 網頁版 Claude 用的提示詞（含規則，貼上就能用）。
+    func webPrompt(for id: UUID) -> String {
+        let q = items.first(where: { $0.id == id })?.question ?? ""
+        return """
+        我正在\(spot)衝浪，用手錶語音問你問題，你的回答會傳回手錶念給我聽。
+        請上網查最新資料，用繁體中文口語回答，80 字以內，先講結論、再給關鍵數字（時間、浪高、週期、風、潮汐），最後一句建議。不要列點、不要 Markdown、不要附網址。
+        問題：\(q)
+        """
+    }
+
+    /// 把從網頁版 Claude 複製回來的答案送進 DTN outbox。
+    func submitWebAnswer(_ id: UUID, _ text: String) {
+        guard let i = items.firstIndex(where: { $0.id == id }), let origin = items[i].origin else { return }
+        let packed = Compressor.pack(text)
+        guard !packed.isEmpty else { return }
+        let bid = dtn.enqueue(.rsp, data: Data(packed.utf8), origin: origin, note: items[i].question)
+        items[i].answer = packed
+        items[i].rspBid = bid
+        items[i].waitingWeb = false
+        items[i].status = "回覆 \(packed.utf8.count) B 已排入 outbox，等手錶連上"
     }
 
     func sendAlert(_ text: String) {
